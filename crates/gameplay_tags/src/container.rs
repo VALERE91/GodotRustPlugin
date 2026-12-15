@@ -2,6 +2,7 @@ use gameplay_tags_core::TagContainer;
 use godot::classes::{IResource, Resource};
 use godot::prelude::*;
 
+use crate::query::GameplayTagQuery;
 use crate::registry::GameplayTags;
 
 /// A set of gameplay tags. Queries are hierarchical unless suffixed `_exact`: a container
@@ -177,6 +178,12 @@ impl GameplayTagContainer {
         )
     }
 
+    /// `query` holds for this container (same as `query.matches(self)`).
+    #[func]
+    fn matches_query(&self, query: Gd<GameplayTagQuery>) -> bool {
+        query.bind().matches(self.to_gd())
+    }
+
     /// A new container with the tags in both.
     #[func]
     fn filter_exact(&self, other: Gd<GameplayTagContainer>) -> Gd<GameplayTagContainer> {
@@ -186,6 +193,10 @@ impl GameplayTagContainer {
 
 // Crate-internal API.
 impl GameplayTagContainer {
+    pub fn inner(&self) -> &TagContainer {
+        &self.inner
+    }
+
     fn wrap(inner: TagContainer) -> Gd<Self> {
         Gd::from_init_fn(|base| Self {
             tags: PhantomVar::default(),
