@@ -1,0 +1,98 @@
+name: gameplay_tags
+
+# Builds addons/gameplay_tags for every platform into one zip.
+# A tag gameplay_tags-vX.Y.Z publishes it as a release asset (the template catalog pins that tag).
+on:
+  push:
+    branches: ["**"]
+    tags: ["gameplay_tags-v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PLUGIN: gameplay_tags
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, platform: macos, targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+          - { os: windows-latest, platform: windows, targets: "x86_64-pc-windows-msvc" }
+          - { os: ubuntu-22.04, platform: linux, targets: "x86_64-unknown-linux-gnu" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}
+      - run: tools/build.sh "$PLUGIN" ${{ matrix.platform }}
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.platform }}
+          path: addons/${{ env.PLUGIN }}/bin/
+
+  # gdUnit4 suites of the godot/ test project, against the Linux build above.
+  gdunit:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GODOT_VERSION: "4.8"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin-linux
+          path: addons/${{ env.PLUGIN }}/bin/
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot && cd ~/godot
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q godot.zip && rm godot.zip
+          mv "Godot_v${GODOT_VERSION}-stable_linux.x86_64" godot
+      - run: ~/godot/godot --headless --path godot --import
+      - name: Editor parse check
+        run: |
+          ~/godot/godot --headless --editor --path godot --quit 2>&1 | tee editor.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load|ERROR: " editor.log | grep -vE "leaked|still in use"
+      # Exit code: 0 = all passed, 100 = failures (fails the job).
+      - run: ~/godot/godot --headless --path godot -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode
+
+  package:
+    needs: [build, gdunit]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write # create the GitHub release on tags
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-*
+          path: addons/${{ env.PLUGIN }}/bin/
+          merge-multiple: true
+      - run: |
+          name="$PLUGIN"
+          [[ "$GITHUB_REF" == refs/tags/* ]] && name="${GITHUB_REF_NAME}"
+          echo "ZIP=$name.zip" >> "$GITHUB_ENV"
+      - run: zip -r "$ZIP" "addons/$PLUGIN" -x '*.pdb' '*.exp' '*.lib'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PLUGIN }}
+          path: ${{ env.ZIP }}
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP }}

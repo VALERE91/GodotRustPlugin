@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = "4.7"
+reloadable = true
+
+[libraries]
+
+macos.debug = "res://addons/gameplay_tags/bin/libgameplay_tags.macos.template_debug.framework"
+macos.release = "res://addons/gameplay_tags/bin/libgameplay_tags.macos.template_release.framework"
+windows.debug.x86_64 = "res://addons/gameplay_tags/bin/libgameplay_tags.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://addons/gameplay_tags/bin/libgameplay_tags.windows.template_release.x86_64.dll"
+linux.debug.x86_64 = "res://addons/gameplay_tags/bin/libgameplay_tags.linux.template_debug.x86_64.so"
+linux.release.x86_64 = "res://addons/gameplay_tags/bin/libgameplay_tags.linux.template_release.x86_64.so"

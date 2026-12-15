@@ -1,0 +1,11 @@
+//! Gameplay tags GDExtension: Godot-facing bindings over `gameplay_tags_core`.
+
+mod container;
+mod registry;
+
+use godot::prelude::*;
+
+struct GameplayTagsExtension;
+
+#[gdextension]
+unsafe impl ExtensionLibrary for GameplayTagsExtension {}
