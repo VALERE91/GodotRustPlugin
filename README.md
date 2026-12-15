@@ -1,0 +1,48 @@
+# godot_rust_plugins
+
+Rust GDExtensions for Godot 4.7+ ([godot-rust](https://github.com/godot-rust/gdext)), one addon each.
+
+| Plugin | What it is |
+|---|---|
+| [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers (queries, count events and net replication to come) |
+
+## Layout
+
+```
+crates/<plugin>_core/   engine-agnostic logic, plain `cargo test`
+crates/<plugin>/        GDExtension bindings (cdylib)
+addons/<plugin>/        what ships: .gdextension, editor scripts, bin/ (built)
+godot/                  test project: gdUnit4 suites, addons symlinked
+tools/build.sh          builds a plugin's binaries into addons/<plugin>/bin/
+```
+
+## Build
+
+```bash
+tools/build.sh gameplay_tags macos     # or linux / windows; debug + release
+cargo test --workspace
+godot --headless --path godot -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode
+```
+
+Releases: pushing tag `<plugin>-vX.Y.Z` publishes `<plugin>-vX.Y.Z.zip` (holding `addons/<plugin>/`).
+
+## gameplay_tags
+
+Declare tags in `res://gameplay_tags.txt` (more files in Project Settings > `gameplay_tags/sources`):
+
+```
+Status.Debuff.Stun    # text after # is the tag's comment
+Element.Fire
+```
+
+```gdscript
+@export var tags: GameplayTagContainer
+
+func _ready() -> void:
+	tags.add(&"Status.Debuff.Stun")
+	tags.has_tag(&"Status.Debuff")          # true: hierarchical
+	tags.has_tag_exact(&"Status.Debuff")    # false
+	var stun := GameplayTags.id(&"Status.Debuff.Stun")  # int ids for hot paths: has_tag_id(stun)
+```
+
+Any object exposing `get_owned_gameplay_tags() -> GameplayTagContainer` works with `GameplayTags.get_owned(obj)`.
