@@ -10,4 +10,9 @@ publish.workspace = true
 smallvec = { version = "1.16", features = ["union", "const_generics"] }
 
 [dev-dependencies]
+criterion = "0.8.2"
 proptest = "1.12"
+
+[[bench]]
+name = "core"
+harness = false
