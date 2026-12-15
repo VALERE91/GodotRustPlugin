@@ -4,7 +4,7 @@ Rust GDExtensions for Godot 4.7+ ([godot-rust](https://github.com/godot-rust/gde
 
 | Plugin | What it is |
 |---|---|
-| [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers (queries, count events and net replication to come) |
+| [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers, queries (count events and net replication to come) |
 
 ## Layout
 
@@ -45,6 +45,15 @@ func _ready() -> void:
 	tags.has_tag(&"Status.Debuff")          # true: hierarchical
 	tags.has_tag_exact(&"Status.Debuff")    # false
 	var stun := GameplayTags.id(&"Status.Debuff.Stun")  # int ids for hot paths: has_tag_id(stun)
+```
+
+Queries (Unreal's FGameplayTagQuery) are resources compiled once from an expression:
+`ANY`/`ALL`/`NONE` (hierarchical) and `_EXACT` forms, combined with `NOT` > `AND` > `OR` and parentheses.
+
+```gdscript
+@export var can_act: GameplayTagQuery  # e.g. "NONE(Status.Debuff.Stun) AND ANY(State.Alive)"
+
+if tags.matches_query(can_act): ...    # an empty or invalid query matches nothing
 ```
 
 Any object exposing `get_owned_gameplay_tags() -> GameplayTagContainer` works with `GameplayTags.get_owned(obj)`.
