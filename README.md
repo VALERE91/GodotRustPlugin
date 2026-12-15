@@ -13,12 +13,14 @@ crates/<plugin>_core/   engine-agnostic logic, plain `cargo test`
 crates/<plugin>/        GDExtension bindings (cdylib)
 addons/<plugin>/        what ships: .gdextension, editor scripts, bin/ (built)
 godot/                  test project: gdUnit4 suites, addons symlinked
+thirdparty/             git submodules (gdUnit4 v6.2.3, linked into godot/addons/)
 tools/build.sh          builds a plugin's binaries into addons/<plugin>/bin/
 ```
 
 ## Build
 
 ```bash
+git submodule update --init               # thirdparty/gdUnit4 (test project only)
 tools/build.sh gameplay_tags macos     # or linux / windows; debug + release
 cargo test --workspace
 godot --headless --path godot -s res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode
