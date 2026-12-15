@@ -4,6 +4,7 @@ mod component;
 mod container;
 mod query;
 mod registry;
+mod tracking;
 
 use godot::prelude::*;
 

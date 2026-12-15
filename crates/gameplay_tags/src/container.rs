@@ -6,6 +6,7 @@ use godot::prelude::*;
 
 use crate::query::GameplayTagQuery;
 use crate::registry::GameplayTags;
+use crate::tracking;
 
 /// A set of gameplay tags. Queries are hierarchical unless suffixed `_exact`: a container
 /// holding `Status.Debuff.Stun` has `Status.Debuff` and `Status`.
@@ -13,7 +14,7 @@ use crate::registry::GameplayTags;
 /// Saved as tag names, so it survives tags being added to or reordered in the sources.
 /// Emits `changed` when its tags change.
 #[derive(GodotClass)]
-#[class(base = Resource, init, tool)]
+#[class(base = Resource, tool)]
 pub struct GameplayTagContainer {
     /// The tags, by name. Unknown names are dropped with an error.
     #[var(get = get_tags, set = set_tags)]
@@ -31,7 +32,11 @@ pub struct GameplayTagContainer {
 }
 
 #[godot_api]
-impl IResource for GameplayTagContainer {}
+impl IResource for GameplayTagContainer {
+    fn init(base: Base<Resource>) -> Self {
+        Self::with(TagContainer::new(), base)
+    }
+}
 
 #[godot_api]
 impl GameplayTagContainer {
@@ -44,7 +49,7 @@ impl GameplayTagContainer {
     }
 
     #[func]
-    fn get_tags(&self) -> PackedStringArray {
+    pub fn get_tags(&self) -> PackedStringArray {
         let registry = GameplayTags::singleton();
         let registry = registry.bind();
         self.inner
@@ -55,7 +60,7 @@ impl GameplayTagContainer {
     }
 
     #[func]
-    fn set_tags(&mut self, tags: PackedStringArray) {
+    pub fn set_tags(&mut self, tags: PackedStringArray) {
         let registry = GameplayTags::singleton();
         let inner = {
             let registry = registry.bind();
@@ -222,13 +227,18 @@ impl GameplayTagContainer {
     }
 
     pub fn wrap(inner: TagContainer) -> Gd<Self> {
-        Gd::from_init_fn(|base| Self {
+        Gd::from_init_fn(|base| Self::with(inner, base))
+    }
+
+    fn with(inner: TagContainer, base: Base<Resource>) -> Self {
+        tracking::track(&base);
+        Self {
             tags: PhantomVar::default(),
             net_state: PhantomVar::default(),
             inner,
             net_cache: RefCell::default(),
             base,
-        })
+        }
     }
 
     /// Runs `f`; emits `changed` if it reports a change.

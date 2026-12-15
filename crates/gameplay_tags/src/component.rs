@@ -8,6 +8,7 @@ use godot::prelude::*;
 use crate::container::{self, GameplayTagContainer};
 use crate::query::GameplayTagQuery;
 use crate::registry::GameplayTags;
+use crate::tracking;
 
 /// Counted gameplay tags on a node (two stun sources: `Status.Debuff.Stun` stays until both end).
 ///
@@ -37,6 +38,9 @@ pub struct GameplayTagComponent {
 #[godot_api]
 impl INode for GameplayTagComponent {
     fn ready(&mut self) {
+        if tracking::is_editor() {
+            return; // no live state in the editor
+        }
         let Some(initial) = self.initial_tags.clone() else {
             return;
         };
