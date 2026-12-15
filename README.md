@@ -82,3 +82,26 @@ Editor (enable the *Gameplay Tags* plugin): a searchable tag picker in the inspe
 file. Edits to the sources (e.g. in the script editor) are picked up the next time the picker opens.
 Query parse errors show under the `GameplayTagQuery` expression. Exports include the source `.txt` files
 automatically (they are skipped by default).
+
+### Performance
+
+Apple M4 Max, release build, 1110-tags table, containers of 8 tags.
+`cargo bench -p gameplay_tags_core` (core, ns):
+
+| has_tag (hierarchical) | has_tag_exact | has_all (4) | query | count +1/-1 | net encode / decode (8 tags) | table build (startup) |
+|---|---|---|---|---|---|---|
+| 1.6 | 1.3 | 6.4 | 10 | 28 | 98 / 55 | 0.44 ms |
+
+`tools/bench_godot.sh` (from GDScript, ns per call; the GDScript baseline is a `Dictionary` holding every tag
+and its parents):
+
+| | extension | plain GDScript |
+|---|---|---|
+| has_tag | 55 (StringName), 38 (id) | 20 (`dict.has`) |
+| query `ALL(A0.B1, A3) AND NOT ANY(A9.B9.C9, A8)` | 80 | 134 (4x `dict.has`) |
+| counted add + remove (with parents) | 377 | 1059 |
+
+A single `has_tag` is dominated by the GDScript-to-extension call (~33 ns) and the registry access, so it is
+slower than a bare `dict.has`. Anything doing several checks per call (queries, `has_any`/`has_all`, counts,
+replication) is faster, and memory stays at a few bytes per tag. In hot GDScript loops, prefer one query over
+several `has_tag` calls.
