@@ -1,0 +1,18 @@
+[package]
+name = "gameplay_tags"
+version = "0.1.0"
+description = "Godot bindings for gameplay tags (GDExtension)."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot.workspace = true
+gameplay_tags_core = { path = "../gameplay_tags_core" }
+
+[features]
+# Class docs in the editor (F1, tooltips); tools/build.sh enables it for debug builds only.
+docs = ["godot/register-docs"]

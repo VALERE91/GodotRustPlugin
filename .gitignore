@@ -1,0 +1,6 @@
+/target/
+addons/*/bin/
+godot/.godot/
+godot/reports/
+*.zip
+.DS_Store

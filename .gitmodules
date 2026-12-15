@@ -1,0 +1,4 @@
+[submodule "thirdparty/gdUnit4"]
+	path = thirdparty/gdUnit4
+	url = https://github.com/godot-gdunit-labs/gdUnit4.git
+	shallow = true

@@ -1,0 +1,6 @@
+# Test fixture for tests/test_gameplay_tags.gd.
+Status.Debuff.Stun    # can't act
+Status.Debuff.Slow
+Status.Buff
+Element.Fire
+Element-Fire          # sorts after Element.*, not inside it

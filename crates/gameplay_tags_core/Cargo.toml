@@ -1,0 +1,13 @@
+[package]
+name = "gameplay_tags_core"
+version = "0.1.0"
+description = "Engine-agnostic gameplay tags: hierarchical tag table, containers, queries, net codec."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+smallvec = { version = "1.16", features = ["union", "const_generics"] }
+
+[dev-dependencies]
+proptest = "1.12"
