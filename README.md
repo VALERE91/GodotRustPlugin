@@ -4,7 +4,7 @@ Rust GDExtensions for Godot 4.7+ ([godot-rust](https://github.com/godot-rust/gde
 
 | Plugin | What it is |
 |---|---|
-| [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers, queries (count events and net replication to come) |
+| [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers, queries, counted tags with events (net replication to come) |
 
 ## Layout
 
@@ -54,6 +54,17 @@ Queries (Unreal's FGameplayTagQuery) are resources compiled once from an express
 @export var can_act: GameplayTagQuery  # e.g. "NONE(Status.Debuff.Stun) AND ANY(State.Alive)"
 
 if tags.matches_query(can_act): ...    # an empty or invalid query matches nothing
+```
+
+Counted tags with events live on a `GameplayTagComponent` node (Unreal's count container): a tag's count
+includes the tags under it, and `tag_added`/`tag_removed` fire on 0 <-> n for the tag and each parent.
+
+```gdscript
+@onready var tags: GameplayTagComponent = $GameplayTagComponent   # initial_tags set in the inspector
+
+tags.add_tag(&"Status.Debuff.Stun")         # two sources stun: count 2, removed when both end
+tags.register_tag_event(&"Status.Debuff", _on_debuffed, GameplayTagComponent.NEW_OR_REMOVED)
+func _on_debuffed(tag: StringName, count: int) -> void: ...
 ```
 
 Any object exposing `get_owned_gameplay_tags() -> GameplayTagContainer` works with `GameplayTags.get_owned(obj)`.

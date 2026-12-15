@@ -1,4 +1,4 @@
-use gameplay_tags_core::TagQuery;
+use gameplay_tags_core::{TagContainer, TagQuery};
 use godot::classes::{IResource, Resource};
 use godot::prelude::*;
 
@@ -75,10 +75,17 @@ impl GameplayTagQuery {
 
     #[func]
     pub fn matches(&self, tags: Gd<GameplayTagContainer>) -> bool {
+        self.matches_inner(tags.bind().inner())
+    }
+}
+
+// Crate-internal API.
+impl GameplayTagQuery {
+    pub fn matches_inner(&self, tags: &TagContainer) -> bool {
         let Some(query) = &self.compiled else {
             return false;
         };
         let registry = GameplayTags::singleton();
-        query.matches(registry.bind().table(), tags.bind().inner())
+        query.matches(registry.bind().table(), tags)
     }
 }

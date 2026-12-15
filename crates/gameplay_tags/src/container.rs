@@ -197,7 +197,7 @@ impl GameplayTagContainer {
         &self.inner
     }
 
-    fn wrap(inner: TagContainer) -> Gd<Self> {
+    pub fn wrap(inner: TagContainer) -> Gd<Self> {
         Gd::from_init_fn(|base| Self {
             tags: PhantomVar::default(),
             inner,
