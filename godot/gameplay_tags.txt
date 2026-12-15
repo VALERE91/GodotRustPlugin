@@ -4,3 +4,5 @@ Status.Debuff.Slow
 Status.Buff
 Element.Fire
 Element-Fire          # sorts after Element.*, not inside it
+Gameplay.Effect.Ice
+Gameplay.Effect.Fire

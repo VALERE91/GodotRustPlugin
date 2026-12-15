@@ -75,3 +75,10 @@ the receiving peer; counts are not replicated (present tags arrive with count 1)
 Peers must share the same tag table: compare `GameplayTags.get_table_hash()` when a client connects.
 
 Any object exposing `get_owned_gameplay_tags() -> GameplayTagContainer` works with `GameplayTags.get_owned(obj)`.
+
+Editor (enable the *Gameplay Tags* plugin): a searchable tag picker in the inspector for
+`GameplayTagContainer` and for single tags exported as
+`@export_custom(PROPERTY_HINT_NONE, "gameplay_tag") var tag: StringName`; it can add a tag to the first source
+file. Edits to the sources (e.g. in the script editor) are picked up the next time the picker opens.
+Query parse errors show under the `GameplayTagQuery` expression. Exports include the source `.txt` files
+automatically (they are skipped by default).

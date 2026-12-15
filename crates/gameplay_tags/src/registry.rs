@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 
 use gameplay_tags_core::{NetCodec, TagId, TagTable, parse_source};
-use godot::classes::{FileAccess, IObject, Object, ProjectSettings};
+use godot::classes::{Engine, FileAccess, IObject, Object, ProjectSettings};
 use godot::prelude::*;
 use godot::register::info::PropertyHint;
 
 use crate::container::GameplayTagContainer;
+use crate::query::GameplayTagQuery;
+use crate::tracking;
 
 const SOURCES_SETTING: &str = "gameplay_tags/sources";
 const DEFAULT_SOURCE: &str = "res://gameplay_tags.txt";
@@ -31,6 +33,7 @@ pub struct GameplayTags {
 #[godot_api]
 impl IObject for GameplayTags {
     fn init(base: Base<Object>) -> Self {
+        tracking::set_editor(Engine::singleton().is_editor_hint());
         let (table, ids, names) = load_table();
         let codec = load_codec(&table, &ids);
         Self {
@@ -45,6 +48,51 @@ impl IObject for GameplayTags {
 
 #[godot_api]
 impl GameplayTags {
+    /// Emitted after `reload()`.
+    #[signal]
+    fn reloaded();
+
+    /// Editor only: re-reads the tag sources. Ids change; live containers keep their tags (by
+    /// name, dropping removed ones) and queries recompile. Nodes' counts are not kept.
+    #[func]
+    fn reload() {
+        if !tracking::is_editor() {
+            godot_error!("GameplayTags.reload() is editor-only: ids are fixed at runtime");
+            return;
+        }
+        let containers: Vec<_> = tracking::live::<GameplayTagContainer>()
+            .into_iter()
+            .map(|c| {
+                let tags = c.bind().get_tags();
+                (c, tags)
+            })
+            .collect();
+        let mut registry = Self::singleton();
+        {
+            let (table, ids, names) = load_table();
+            let codec = load_codec(&table, &ids);
+            let mut r = registry.bind_mut();
+            (r.table, r.ids, r.names, r.codec) = (table, ids, names, codec);
+        }
+        for (mut c, tags) in containers {
+            c.bind_mut().set_tags(tags);
+        }
+        for mut q in tracking::live::<GameplayTagQuery>() {
+            let text = q.bind().get_expression();
+            q.bind_mut().set_expression(text);
+        }
+        registry.emit_signal("reloaded", &[]);
+    }
+
+    /// Paths of the tag source files (Project Settings > `gameplay_tags/sources`).
+    #[func]
+    fn get_sources(&self) -> PackedStringArray {
+        ProjectSettings::singleton()
+            .get_setting(SOURCES_SETTING)
+            .try_to()
+            .unwrap_or_default()
+    }
+
     /// Version of the gameplay_tags extension.
     #[func]
     fn get_version(&self) -> GString {

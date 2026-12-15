@@ -4,6 +4,7 @@ use godot::prelude::*;
 
 use crate::container::GameplayTagContainer;
 use crate::registry::GameplayTags;
+use crate::tracking;
 
 /// A condition on a GameplayTagContainer, written as an expression and compiled once:
 ///
@@ -13,7 +14,7 @@ use crate::registry::GameplayTags;
 /// Combine with `NOT`, `AND`, `OR` (in that precedence) and parentheses.
 /// An empty or invalid query matches nothing, as in Unreal.
 #[derive(GodotClass)]
-#[class(base = Resource, init, tool)]
+#[class(base = Resource, tool)]
 pub struct GameplayTagQuery {
     #[var(get = get_expression, set = set_expression)]
     #[export(multiline)]
@@ -25,7 +26,18 @@ pub struct GameplayTagQuery {
 }
 
 #[godot_api]
-impl IResource for GameplayTagQuery {}
+impl IResource for GameplayTagQuery {
+    fn init(base: Base<Resource>) -> Self {
+        tracking::track(&base);
+        Self {
+            expression: PhantomVar::default(),
+            text: GString::new(),
+            compiled: None,
+            error: GString::new(),
+            base,
+        }
+    }
+}
 
 #[godot_api]
 impl GameplayTagQuery {
@@ -38,12 +50,12 @@ impl GameplayTagQuery {
     }
 
     #[func]
-    fn get_expression(&self) -> GString {
+    pub fn get_expression(&self) -> GString {
         self.text.clone()
     }
 
     #[func]
-    fn set_expression(&mut self, expression: GString) {
+    pub fn set_expression(&mut self, expression: GString) {
         self.text = expression;
         self.error = GString::new();
         self.compiled = None;
@@ -54,7 +66,10 @@ impl GameplayTagQuery {
                 Ok(q) => self.compiled = Some(q),
                 Err(e) => {
                     self.error = GString::from(e.to_string().as_str());
-                    godot_error!("gameplay tag query '{text}': {e}");
+                    // In the editor the inspector shows it: no error per keystroke.
+                    if !tracking::is_editor() {
+                        godot_error!("gameplay tag query '{text}': {e}");
+                    }
                 }
             }
         }
