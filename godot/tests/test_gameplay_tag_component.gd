@@ -74,3 +74,22 @@ func test_owned_tags_queries_and_initial_tags() -> void:
 	# A copy: editing it doesn't touch the component.
 	owned.clear()
 	assert_bool(c.has_tag(&"Status.Buff")).is_true()
+
+
+func test_net_state_applies_diff_with_events() -> void:
+	var server := _component()
+	var client := _component()
+	server.add_count(&"Status.Debuff.Stun", 3)
+	server.add_tag(&"Status.Buff")
+	client.add_tag(&"Element.Fire")
+	var events: Array[String] = []
+	client.tag_added.connect(func(tag: StringName) -> void: events.append("+" + tag))
+	client.tag_removed.connect(func(tag: StringName) -> void: events.append("-" + tag))
+	client.net_state = server.net_state
+	assert_array(events).is_equal([
+		"-Element.Fire", "-Element",
+		"+Status.Buff", "+Status",
+		"+Status.Debuff.Stun", "+Status.Debuff",
+	])
+	# Counts aren't replicated: present tags arrive with count 1.
+	assert_int(client.get_count(&"Status.Debuff.Stun")).is_equal(1)

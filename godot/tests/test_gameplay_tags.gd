@@ -92,3 +92,24 @@ class Owner:
 
 	func get_owned_gameplay_tags() -> GameplayTagContainer:
 		return tags
+
+
+func test_net_state_round_trip_and_rejects_garbage() -> void:
+	var sent := GameplayTagContainer.from_array(PackedStringArray(["Status.Debuff.Stun", "Element.Fire"]))
+	var received := GameplayTagContainer.new()
+	received.net_state = sent.net_state
+	assert_array(received.get_tags()).contains_exactly_in_any_order(["Status.Debuff.Stun", "Element.Fire"])
+	# Malformed: rejected with an error, state unchanged.
+	received.net_state = PackedByteArray([0xFF, 0xFF, 0xFF])
+	assert_int(received.size()).is_equal(2)
+	# Cache follows edits.
+	sent.remove(&"Element.Fire")
+	received.net_state = sent.net_state
+	assert_array(received.get_tags()).contains_exactly(["Status.Debuff.Stun"])
+
+
+func test_net_state_not_saved() -> void:
+	var path := "user://test_gameplay_tags_net.tres"
+	assert_int(ResourceSaver.save(GameplayTagContainer.from_array(PackedStringArray(["Status.Buff"])), path)).is_equal(OK)
+	assert_str(FileAccess.get_file_as_string(path)).not_contains("net_state")
+	DirAccess.remove_absolute(path)

@@ -1,10 +1,11 @@
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use gameplay_tags_core::{CountChange, TagCountContainer, TagId};
 use godot::classes::{INode, Node};
 use godot::prelude::*;
 
-use crate::container::GameplayTagContainer;
+use crate::container::{self, GameplayTagContainer};
 use crate::query::GameplayTagQuery;
 use crate::registry::GameplayTags;
 
@@ -21,7 +22,14 @@ pub struct GameplayTagComponent {
     /// Tags added once (count 1) when the node is ready.
     #[export]
     initial_tags: Option<Gd<GameplayTagContainer>>,
+    /// The tags with a count > 0, compactly encoded for replication: sync this property from the
+    /// authority (MultiplayerSynchronizer, or any transport). Applying it on a peer adds the new tags
+    /// with count 1 and removes the missing ones, so signals and tag events fire there too.
+    /// Counts themselves are not replicated, as in Unreal.
+    #[var(get = get_net_state, set = set_net_state)]
+    net_state: PhantomVar<PackedByteArray>,
     counts: TagCountContainer,
+    net_cache: RefCell<Option<PackedByteArray>>,
     events: HashMap<TagId, Vec<(Callable, i32)>>,
     base: Base<Node>,
 }
@@ -55,6 +63,33 @@ impl GameplayTagComponent {
     /// The count of `tag` (itself or a tag under it) went back to 0.
     #[signal]
     fn tag_removed(tag: StringName);
+
+    #[func]
+    fn get_net_state(&self) -> PackedByteArray {
+        self.net_cache
+            .borrow_mut()
+            .get_or_insert_with(|| container::encode(self.counts.tags()))
+            .clone()
+    }
+
+    #[func]
+    fn set_net_state(&mut self, state: PackedByteArray) {
+        let Some(received) = container::decode(&state) else {
+            return;
+        };
+        let current = self.counts.tags().clone();
+        for &tag in current.tags() {
+            if !received.has_tag_exact(tag) {
+                let count = self.counts.explicit_count(tag);
+                self.update(tag, -i64::from(count));
+            }
+        }
+        for &tag in received.tags() {
+            if !current.has_tag_exact(tag) {
+                self.update(tag, 1);
+            }
+        }
+    }
 
     /// Adds 1 to the count of `tag`.
     #[func]
@@ -162,6 +197,9 @@ impl GameplayTagComponent {
         let applied = self
             .counts
             .update(registry.table(), tag, delta, &mut changes);
+        if applied != 0 {
+            self.net_cache.take();
+        }
 
         // Gathered first: handlers may call back into this node.
         let mut signals = Vec::new();

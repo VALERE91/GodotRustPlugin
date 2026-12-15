@@ -6,10 +6,12 @@
 
 mod container;
 mod count;
+mod net;
 mod query;
 mod table;
 
 pub use container::TagContainer;
 pub use count::{CountChange, TagCountContainer};
+pub use net::{FIRST_SEGMENT, NetCodec, NetError};
 pub use query::{QueryError, TagQuery};
 pub use table::{SourceError, TableError, TagId, TagTable, parse_source};

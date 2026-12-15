@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+
 use gameplay_tags_core::TagContainer;
 use godot::classes::{IResource, Resource};
 use godot::prelude::*;
@@ -17,7 +19,14 @@ pub struct GameplayTagContainer {
     #[var(get = get_tags, set = set_tags)]
     #[export]
     tags: PhantomVar<PackedStringArray>,
+    /// The tags, compactly encoded for replication: sync this property (MultiplayerSynchronizer,
+    /// or any transport), not `tags`. Setting it applies the received state; malformed data is
+    /// rejected with an error. Peers need the same tag table (`GameplayTags.get_table_hash()`).
+    #[var(get = get_net_state, set = set_net_state)]
+    net_state: PhantomVar<PackedByteArray>,
     inner: TagContainer,
+    /// Encoded `inner`, cleared when it changes: synchronizers poll the property every frame.
+    net_cache: RefCell<Option<PackedByteArray>>,
     base: Base<Resource>,
 }
 
@@ -56,6 +65,21 @@ impl GameplayTagContainer {
                 .collect()
         };
         self.replace(inner);
+    }
+
+    #[func]
+    fn get_net_state(&self) -> PackedByteArray {
+        self.net_cache
+            .borrow_mut()
+            .get_or_insert_with(|| encode(self.inner()))
+            .clone()
+    }
+
+    #[func]
+    fn set_net_state(&mut self, state: PackedByteArray) {
+        if let Some(inner) = decode(&state) {
+            self.replace(inner);
+        }
     }
 
     /// Adds `tag`; false if it was already there or is unknown.
@@ -200,7 +224,9 @@ impl GameplayTagContainer {
     pub fn wrap(inner: TagContainer) -> Gd<Self> {
         Gd::from_init_fn(|base| Self {
             tags: PhantomVar::default(),
+            net_state: PhantomVar::default(),
             inner,
+            net_cache: RefCell::default(),
             base,
         })
     }
@@ -209,6 +235,7 @@ impl GameplayTagContainer {
     fn mutate(&mut self, f: impl FnOnce(&mut TagContainer) -> bool) -> bool {
         let changed = f(&mut self.inner);
         if changed {
+            self.net_cache.take();
             self.base_mut().emit_changed();
         }
         changed
@@ -217,7 +244,25 @@ impl GameplayTagContainer {
     fn replace(&mut self, inner: TagContainer) {
         if inner != self.inner {
             self.inner = inner;
+            self.net_cache.take();
             self.base_mut().emit_changed();
         }
     }
+}
+
+/// `tags` encoded with the project's net codec.
+pub fn encode(tags: &TagContainer) -> PackedByteArray {
+    let bytes = GameplayTags::singleton().bind().codec().encode(tags);
+    PackedByteArray::from(bytes.as_slice())
+}
+
+/// Decodes a received net state, reporting malformed data.
+pub fn decode(state: &PackedByteArray) -> Option<TagContainer> {
+    let decoded = GameplayTags::singleton()
+        .bind()
+        .codec()
+        .decode(state.as_slice());
+    decoded
+        .inspect_err(|e| godot_error!("gameplay tags: rejected net state: {e}"))
+        .ok()
 }
