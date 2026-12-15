@@ -5,9 +5,11 @@
 //! is two integer compares, and a container only stores its explicit tags.
 
 mod container;
+mod count;
 mod query;
 mod table;
 
 pub use container::TagContainer;
+pub use count::{CountChange, TagCountContainer};
 pub use query::{QueryError, TagQuery};
 pub use table::{SourceError, TableError, TagId, TagTable, parse_source};

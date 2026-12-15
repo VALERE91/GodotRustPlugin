@@ -1,6 +1,6 @@
 //! Property tests: every hierarchical query agrees with a naive string-prefix implementation.
 
-use gameplay_tags_core::{TagContainer, TagId, TagTable};
+use gameplay_tags_core::{CountChange, TagContainer, TagCountContainer, TagId, TagTable};
 use proptest::prelude::*;
 
 /// Is `tag` equal to `parent` or below it, by name.
@@ -55,5 +55,38 @@ proptest! {
         let filtered: Vec<TagId> = ca.filter(&table, &cb).tags().to_vec();
         let expected: TagContainer = a.iter().copied().filter(|&t| b.iter().any(|&o| naive_matches(name(t), name(o)))).collect();
         prop_assert_eq!(filtered, expected.tags().to_vec());
+    }
+}
+
+proptest! {
+    #[test]
+    fn counts_match_naive(tags in prop::collection::vec(tag_name(), 1..20), ops in prop::collection::vec((0usize..64, -3i64..4), 0..30)) {
+        let (table, _) = TagTable::build(tags.iter().map(|t| (t.as_str(), "")));
+        let n = table.len();
+        let name = |id: TagId| table.name(id);
+        let mut explicit = vec![0i64; n];
+        let naive = |explicit: &[i64], tag: TagId| -> u32 {
+            (0..n).filter(|&t| naive_matches(name(t as TagId), name(tag))).map(|t| explicit[t] as u32).sum()
+        };
+        let mut c = TagCountContainer::new();
+        let mut changes = Vec::new();
+        for (pick, delta) in ops {
+            let tag = (pick % n) as TagId;
+            let before: Vec<u32> = (0..n as TagId).map(|t| naive(&explicit, t)).collect();
+            let old = explicit[tag as usize];
+            explicit[tag as usize] = (old + delta).max(0);
+            changes.clear();
+            prop_assert_eq!(c.update(&table, tag, delta, &mut changes), explicit[tag as usize] - old);
+            let expected: Vec<CountChange> = std::iter::successors(Some(tag), |&t| table.parent(t))
+                .map(|t| CountChange { tag: t, old: before[t as usize], new: naive(&explicit, t) })
+                .filter(|ch| ch.old != ch.new)
+                .collect();
+            prop_assert_eq!(&changes, &expected);
+            for t in 0..n as TagId {
+                prop_assert_eq!(c.count(&table, t), naive(&explicit, t));
+                prop_assert_eq!(c.explicit_count(t), explicit[t as usize] as u32);
+                prop_assert_eq!(c.tags().has_tag_exact(t), explicit[t as usize] > 0);
+            }
+        }
     }
 }
