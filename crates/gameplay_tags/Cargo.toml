@@ -1,6 +1,6 @@
 [package]
 name = "gameplay_tags"
-version = "0.1.0"
+version = "0.1.1"
 description = "Godot bindings for gameplay tags (GDExtension)."
 edition.workspace = true
 license.workspace = true
