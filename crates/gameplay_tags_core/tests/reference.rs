@@ -1,6 +1,6 @@
 //! Property tests: every hierarchical query agrees with a naive string-prefix implementation.
 
-use gameplay_tags_core::{CountChange, TagContainer, TagCountContainer, TagId, TagTable};
+use gameplay_tags_core::{CountChange, NetCodec, TagContainer, TagCountContainer, TagId, TagTable};
 use proptest::prelude::*;
 
 /// Is `tag` equal to `parent` or below it, by name.
@@ -87,6 +87,26 @@ proptest! {
                 prop_assert_eq!(c.explicit_count(t), explicit[t as usize] as u32);
                 prop_assert_eq!(c.tags().has_tag_exact(t), explicit[t as usize] > 0);
             }
+        }
+    }
+}
+
+proptest! {
+    #[test]
+    fn net_round_trips_and_never_panics(
+        tags in prop::collection::vec(tag_name(), 0..40),
+        common in prop::collection::vec(0usize..64, 0..8),
+        picks in prop::collection::vec(0usize..64, 0..30),
+        garbage in prop::collection::vec(any::<u8>(), 0..32),
+    ) {
+        let (table, _) = TagTable::build(tags.iter().map(|t| (t.as_str(), "")));
+        let n = table.len().max(1);
+        let ids = |p: &[usize]| -> Vec<TagId> { p.iter().map(|&p| (p % n) as TagId).filter(|&t| usize::from(t) < table.len()).collect() };
+        let codec = NetCodec::new(&table, &ids(&common));
+        let container: TagContainer = ids(&picks).into_iter().collect();
+        prop_assert_eq!(codec.decode(&codec.encode(&container)), Ok(container));
+        if let Ok(decoded) = codec.decode(&garbage) {
+            prop_assert!(decoded.tags().iter().all(|&t| usize::from(t) < table.len()));
         }
     }
 }

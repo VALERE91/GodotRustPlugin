@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use gameplay_tags_core::{TagId, TagTable, parse_source};
+use gameplay_tags_core::{NetCodec, TagId, TagTable, parse_source};
 use godot::classes::{FileAccess, IObject, Object, ProjectSettings};
 use godot::prelude::*;
 use godot::register::info::PropertyHint;
@@ -9,6 +9,7 @@ use crate::container::GameplayTagContainer;
 
 const SOURCES_SETTING: &str = "gameplay_tags/sources";
 const DEFAULT_SOURCE: &str = "res://gameplay_tags.txt";
+const COMMON_SETTING: &str = "gameplay_tags/commonly_replicated";
 /// Method a node or resource implements to expose its tags (Unreal's IGameplayTagAssetInterface).
 const OWNED_TAGS_METHOD: &str = "get_owned_gameplay_tags";
 
@@ -23,6 +24,7 @@ pub struct GameplayTags {
     table: TagTable,
     ids: HashMap<StringName, TagId>,
     names: Vec<StringName>,
+    codec: NetCodec,
     base: Base<Object>,
 }
 
@@ -30,10 +32,12 @@ pub struct GameplayTags {
 impl IObject for GameplayTags {
     fn init(base: Base<Object>) -> Self {
         let (table, ids, names) = load_table();
+        let codec = load_codec(&table, &ids);
         Self {
             table,
             ids,
             names,
+            codec,
             base,
         }
     }
@@ -153,6 +157,10 @@ impl GameplayTags {
         &self.table
     }
 
+    pub fn codec(&self) -> &NetCodec {
+        &self.codec
+    }
+
     /// Id of `tag`, reporting unknown tags: using an undeclared tag is a bug, not a miss.
     pub fn lookup(&self, tag: &StringName) -> Option<TagId> {
         let id = self.ids.get(tag).copied();
@@ -178,6 +186,27 @@ impl GameplayTags {
     pub fn tag_name(&self, id: TagId) -> &StringName {
         &self.names[usize::from(id)]
     }
+}
+
+/// Net codec, with the `gameplay_tags/commonly_replicated` tags on the shortest net indices.
+fn load_codec(table: &TagTable, ids: &HashMap<StringName, TagId>) -> NetCodec {
+    let mut settings = ProjectSettings::singleton();
+    if !settings.has_setting(COMMON_SETTING) {
+        settings.set_setting(COMMON_SETTING, &PackedStringArray::new().to_variant());
+    }
+    settings.set_initial_value(COMMON_SETTING, &PackedStringArray::new().to_variant());
+    let common: PackedStringArray = settings
+        .get_setting(COMMON_SETTING)
+        .try_to()
+        .unwrap_or_default();
+    let mut common_ids = Vec::new();
+    for tag in common.as_slice() {
+        match ids.get(&StringName::from(tag)) {
+            Some(&id) => common_ids.push(id),
+            None => godot_warn!("gameplay tags: {COMMON_SETTING}: unknown tag '{tag}'"),
+        }
+    }
+    NetCodec::new(table, &common_ids)
 }
 
 fn load_table() -> (TagTable, HashMap<StringName, TagId>, Vec<StringName>) {

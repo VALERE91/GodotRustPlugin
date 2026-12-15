@@ -4,7 +4,7 @@ Rust GDExtensions for Godot 4.7+ ([godot-rust](https://github.com/godot-rust/gde
 
 | Plugin | What it is |
 |---|---|
-| [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers, queries, counted tags with events (net replication to come) |
+| [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers, queries, counted tags with events, compact net replication |
 
 ## Layout
 
@@ -66,5 +66,12 @@ tags.add_tag(&"Status.Debuff.Stun")         # two sources stun: count 2, removed
 tags.register_tag_event(&"Status.Debuff", _on_debuffed, GameplayTagComponent.NEW_OR_REMOVED)
 func _on_debuffed(tag: StringName, count: int) -> void: ...
 ```
+
+Replication is transport-agnostic: containers and components expose `net_state` (`PackedByteArray`), a
+compact encoding as in Unreal's fast replication (6-bit first segment, so the tags listed in
+`gameplay_tags/commonly_replicated` cost 7 bits each). Sync it with a `MultiplayerSynchronizer` (mode
+*On Change*) or your own transport. A component applying it fires `tag_added`/`tag_removed` and tag events on
+the receiving peer; counts are not replicated (present tags arrive with count 1). Malformed data is rejected.
+Peers must share the same tag table: compare `GameplayTags.get_table_hash()` when a client connects.
 
 Any object exposing `get_owned_gameplay_tags() -> GameplayTagContainer` works with `GameplayTags.get_owned(obj)`.
