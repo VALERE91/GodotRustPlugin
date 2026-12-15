@@ -53,7 +53,10 @@ EOF
 		;;
 	linux)
 		cargo build -p "$plugin" --profile $profile ${features[@]+"${features[@]}"} --target x86_64-unknown-linux-gnu
-		cp "target/x86_64-unknown-linux-gnu/$dir/lib$plugin.so" "$bin/lib$plugin.linux.$target.x86_64.so"
+		out="$bin/lib$plugin.linux.$target.x86_64.so"
+		cp "target/x86_64-unknown-linux-gnu/$dir/lib$plugin.so" "$out"
+		# DWARF is embedded on Linux (185 MB for the dev build); symbols stay, so backtraces keep names.
+		strip --strip-debug "$out"
 		;;
 	windows)
 		cargo build -p "$plugin" --profile $profile ${features[@]+"${features[@]}"} --target x86_64-pc-windows-msvc
