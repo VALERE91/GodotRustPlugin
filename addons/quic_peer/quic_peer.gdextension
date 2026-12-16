@@ -1,0 +1,14 @@
+[configuration]
+
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = "4.7"
+reloadable = false
+
+[libraries]
+
+macos.debug = "res://addons/quic_peer/bin/libquic_peer.macos.template_debug.framework"
+macos.release = "res://addons/quic_peer/bin/libquic_peer.macos.template_release.framework"
+windows.debug.x86_64 = "res://addons/quic_peer/bin/libquic_peer.windows.template_debug.x86_64.dll"
+windows.release.x86_64 = "res://addons/quic_peer/bin/libquic_peer.windows.template_release.x86_64.dll"
+linux.debug.x86_64 = "res://addons/quic_peer/bin/libquic_peer.linux.template_debug.x86_64.so"
+linux.release.x86_64 = "res://addons/quic_peer/bin/libquic_peer.linux.template_release.x86_64.so"
