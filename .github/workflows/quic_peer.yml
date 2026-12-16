@@ -1,0 +1,74 @@
+name: quic_peer
+
+# Builds addons/quic_peer (QUIC MultiplayerPeer) for every platform into one zip.
+# A tag quic_peer-vX.Y.Z publishes it as a release asset (the template catalog pins that tag).
+on:
+  push:
+    branches: ["**"]
+    tags: ["quic_peer-v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PLUGIN: quic_peer
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runners are billed 10x: built only for release tags and manual runs (Actions > Run workflow).
+        include: >-
+          ${{ fromJSON(format('[{0}{1}]',
+            (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
+              && '{"os":"macos-latest","platform":"macos","targets":"aarch64-apple-darwin,x86_64-apple-darwin"},' || '',
+            '{"os":"windows-latest","platform":"windows","targets":"x86_64-pc-windows-msvc"},
+             {"os":"ubuntu-22.04","platform":"linux","targets":"x86_64-unknown-linux-gnu"}')) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}
+      - run: tools/build.sh "$PLUGIN" ${{ matrix.platform }}
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.platform }}
+          path: addons/${{ env.PLUGIN }}/bin/
+
+  # gdUnit4 suites of the godot/ test project, against the Linux build above.
+  gdunit:
+    needs: build
+    uses: ./.github/workflows/gdunit.yml
+    with:
+      plugin: quic_peer
+
+  package:
+    needs: [build, gdunit]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write # create the GitHub release on tags
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bin-*
+          path: addons/${{ env.PLUGIN }}/bin/
+          merge-multiple: true
+      - run: |
+          name="$PLUGIN"
+          [[ "$GITHUB_REF" == refs/tags/* ]] && name="${GITHUB_REF_NAME}"
+          echo "ZIP=$name.zip" >> "$GITHUB_ENV"
+      - run: zip -r "$ZIP" "addons/$PLUGIN" -x '*.pdb' '*.exp' '*.lib'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PLUGIN }}
+          path: ${{ env.ZIP }}
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP }}

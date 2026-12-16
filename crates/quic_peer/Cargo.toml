@@ -1,0 +1,18 @@
+[package]
+name = "quic_peer"
+version = "0.1.0"
+description = "Godot bindings for the QUIC game transport: QuicPeer (MultiplayerPeerExtension)."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot.workspace = true
+quic_transport_core = { path = "../quic_transport_core" }
+
+[features]
+# Class docs in the editor (F1, tooltips); tools/build.sh enables it for debug builds only.
+docs = ["godot/register-docs"]

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds one plugin's cdylib (debug + release) into addons/<plugin>/bin/ with Godot's naming.
 #   tools/build.sh <plugin> <macos|linux|windows>
+#   TARGETS=template_debug tools/build.sh ...   only the debug build (CI test runs of the other addons)
 # macos: universal (aarch64 + x86_64) .framework with Info.plist, ad-hoc signed.
 set -euo pipefail
 
@@ -13,7 +14,7 @@ mkdir -p "$bin"
 cd "$root"
 
 # Godot target -> cargo profile (dev = debug assertions on, for the editor and debug exports).
-for target in template_debug template_release; do
+for target in ${TARGETS:-template_debug template_release}; do
 	# Class docs (F1, inspector tooltips) only in debug builds: they bloat release binaries.
 	if [[ $target == template_debug ]]; then
 		profile=dev dir=debug features=(--features docs)

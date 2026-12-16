@@ -5,11 +5,12 @@ Rust GDExtensions for Godot 4.7+ ([godot-rust](https://github.com/godot-rust/gde
 | Plugin | What it is |
 |---|---|
 | [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers, queries, counted tags with events, compact net replication |
+| [`quic_peer`](addons/quic_peer) | `QuicPeer`: a `MultiplayerPeer` over QUIC (quinn) tuned for games, a drop-in for `ENetMultiplayerPeer` |
 
 ## Layout
 
 ```
-crates/<plugin>_core/   engine-agnostic logic, plain `cargo test`
+crates/<plugin>_core/   engine-agnostic logic, plain `cargo test` (quic_peer's is quic_transport_core)
 crates/<plugin>/        GDExtension bindings (cdylib)
 addons/<plugin>/        what ships: .gdextension, editor scripts, bin/ (built)
 godot/                  test project: gdUnit4 suites, addons symlinked
@@ -105,3 +106,44 @@ A single `has_tag` is dominated by the GDScript-to-extension call (~33 ns) and t
 slower than a bare `dict.has`. Anything doing several checks per call (queries, `has_any`/`has_all`, counts,
 replication) is faster, and memory stays at a few bytes per tag. In hot GDScript loops, prefer one query over
 several `has_tag` calls.
+
+## quic_peer
+
+A `MultiplayerPeer` over QUIC, so `SceneMultiplayer`, `@rpc`, `MultiplayerSpawner` and
+`MultiplayerSynchronizer` run over it unchanged:
+
+```gdscript
+# Server
+var peer := QuicPeer.new()
+peer.create_server(7777)                      # self-signed certificate, see below
+print(peer.get_certificate_sha256())          # give this to clients
+multiplayer.multiplayer_peer = peer
+
+# Client
+var peer := QuicPeer.new()
+peer.pinned_certificate_sha256 = "<server's sha256>"
+peer.create_client("my.server.example", 7777)
+multiplayer.multiplayer_peer = peer
+```
+
+Transfer modes map to QUIC as measured in *QUIC vs GNS: CPU and memory in an engine*:
+
+| Godot | QUIC |
+|---|---|
+| `TRANSFER_MODE_UNRELIABLE` | datagram (if larger than the path allows, sent on the channel's stream) |
+| `TRANSFER_MODE_UNRELIABLE_ORDERED` | datagram with a per-channel sequence; older ones are dropped |
+| `TRANSFER_MODE_RELIABLE` | one stream per channel (0 to 254): a lost packet delays only its own channel |
+
+- BBR congestion control, 15 ms initial RTT, immediate ACKs, bounded per-connection memory
+  (about 54 KiB per connection server-side). Network I/O runs on one background thread.
+- Sending never blocks: past `max_reliable_backlog` bytes queued for a peer, a reliable send
+  fails with `ERR_OUT_OF_MEMORY` instead of queueing more.
+- TLS 1.3 always. Server: PEM `cert_path`/`key_path`, or a self-signed certificate for
+  `self_signed_names`. Client: system CAs by default, `trusted_ca_path`, or
+  `pinned_certificate_sha256` (fits self-signed servers). `insecure_skip_verify` is for
+  development only.
+- `get_peer_rtt(id)` and `get_peer_stats(id)` expose quinn's RTT, congestion window and losses.
+- Server-client topology, like ENet: client-to-client traffic is relayed by `SceneMultiplayer`.
+  `create_server("*")` binds IPv4.
+- No Web export yet (browsers would need WebTransport).
+
