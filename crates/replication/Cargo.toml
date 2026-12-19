@@ -1,0 +1,18 @@
+[package]
+name = "replication"
+version = "0.1.0"
+description = "Godot bindings for replication: ReplicationApi (MultiplayerAPIExtension) with RPCs, relay and time sync."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+godot.workspace = true
+replication_core = { path = "../replication_core" }
+
+[features]
+# Class docs in the editor (F1, tooltips); tools/build.sh enables it for debug builds only.
+docs = ["godot/register-docs"]

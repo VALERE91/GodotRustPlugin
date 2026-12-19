@@ -6,6 +6,7 @@ Rust GDExtensions for Godot 4.7+ ([godot-rust](https://github.com/godot-rust/gde
 |---|---|
 | [`gameplay_tags`](addons/gameplay_tags) | Unreal-style hierarchical gameplay tags: registry, containers, queries, counted tags with events, compact net replication |
 | [`quic_peer`](addons/quic_peer) | `QuicPeer`: a `MultiplayerPeer` over QUIC (quinn) tuned for games, a drop-in for `ENetMultiplayerPeer` |
+| [`replication`](addons/replication) | `ReplicationApi`: a `MultiplayerAPI` over any `MultiplayerPeer`, with checked RPCs, server relay and clock sync |
 
 ## Layout
 
@@ -147,3 +148,30 @@ Transfer modes map to QUIC as measured in *QUIC vs GNS: CPU and memory in an eng
   `create_server("*")` binds IPv4.
 - No Web export yet (browsers would need WebTransport).
 
+## replication
+
+`ReplicationApi` replaces `SceneMultiplayer` as the `MultiplayerAPI`, over any `MultiplayerPeer`
+(ENet, `QuicPeer`, WebSocket...). Phase 2 of the addon: RPCs and time sync. Spawning and property
+replication come next.
+
+```gdscript
+var api := ReplicationApi.new()
+get_tree().set_multiplayer(api)               # or set_multiplayer(api, branch_path)
+api.multiplayer_peer = peer
+await api.time_synced                         # clients only
+print(api.get_server_time(), " ", api.get_server_tick(), " rtt ", api.get_rtt(), " ms")
+```
+
+- RPCs are declared and called as usual (`@rpc`, `Node.rpc_config`, `rpc()`, `rpc_id()`). The
+  receiver enforces the declared mode: an `"authority"` RPC from another peer is dropped, as is
+  any RPC to a node outside the API's branch.
+- Clients only talk to the server. It relays client-to-client RPCs (setting the real sender) and
+  announces clients to each other, so `peer_connected` fires for every peer.
+- Time sync: ping bursts at connection, then 1 Hz. The offset follows the lowest-RTT sample of
+  the last 16 (least queueing), RTT and jitter are smoothed as TCP's SRTT/RTTVAR. API:
+  `get_server_time()`, `get_server_tick()` (`tick_rate`, default 60), `get_rtt(peer)`,
+  `get_jitter(peer)`, `get_clock_offset()`, `is_time_synced()`, signal `time_synced`. Samples are
+  taken when packets are polled: they include up to a frame of delay on each side.
+- Not compatible with `MultiplayerSpawner` / `MultiplayerSynchronizer` (they need `SceneMultiplayer`).
+- Wire: one byte of kind, the node path relative to the API root, a method index in the node's
+  sorted RPC names, then `var_to_bytes` of the arguments (objects are never decoded).
